@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "ptc-weknora": {
+      "command": "node",
+      "args": ["./server.mjs"],
+      "cwd": ".",
+      "tool_timeout_sec": 180,
+      "env_vars": ["CODEX_HOME", "PTC_STATE_DIR", "PTC_UPSTREAM_URL", "PTC_UPSTREAM_BEARER", "PTC_UPSTREAM_NAME", "PTC_CODEX_BINARY"]
+    }
+  }
+}

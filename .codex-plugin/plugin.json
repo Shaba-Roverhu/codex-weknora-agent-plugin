@@ -1,0 +1,13 @@
+{
+  "name": "ptc-weknora",
+  "version": "0.1.0",
+  "description": "PTC 知识增强模式：WeKnora 检索、证据核验与可恢复写回。",
+  "hooks": "./hooks/hooks.json",
+  "skills": "./skills/",
+  "mcpServers": "./.mcp.json",
+  "interface": {
+    "displayName": "PTC 知识增强",
+    "shortDescription": "先查 WeKnora，再执行，验证后写回。",
+    "category": "Productivity"
+  }
+}
