@@ -19,7 +19,7 @@ codex plugin add ptc-weknora@weknora-local
 
 单库项目索引失败时，语义搜索和其他索引结果仍可用。`knowledge_status.indexFailures` 显示待重试的索引。下次 `continue` 核对当前目录后重试仍可访问的库，并按 `unread` 列出仍需核验的原文。撤权后的命中保留在覆盖记录中，其 ID 列于 `inaccessibleDocuments`，恢复访问后续接会重新核对待读状态。整个任务范围不可访问时，`continue` 返回 `scope_required`。
 
-继续已有聊天时，门禁使用 Codex 记录的会话标识和当前用户回合。Codex 更换会话日志文件后，同一任务可以继续复用检索记录。
+继续已有聊天时，门禁使用 Codex 记录的会话标识和当前回合。Codex 更换会话日志文件后，同一任务可以继续复用检索记录。宿主记录为顶层 Goal 自动续跑的回合可在同一项目内 `continue` 当前任务，核对检索和原文后继续执行。本回合需要用户确认的权限由用户消息提供。
 
 ## 验证与边界
 

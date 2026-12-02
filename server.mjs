@@ -100,13 +100,18 @@ async function invoke(journal, name, input) {
   const context = journal.claim(_ptcPermit, name, args);
   return journal.lock(`session:${context.session}`, () => {
     const state = journalState(journal, context);
-    if (context.role === 'main' && state.latestPromptTurn !== context.turn) throw new Error('该工具凭证不属于当前用户回合。');
+    if (context.role === 'main' && state.latestMainTurn !== context.turn) throw new Error('该工具凭证不属于当前主智能体回合。');
     if (name === 'knowledge_status') return status(state, context);
     let client;
     const call = (name, args) => (client ||= connect())(name, args);
     const runtime = { journal, context, state, call };
     if (name === 'knowledge_task') {
       if (context.role !== 'main') throw new Error('任务流程由主智能体负责。');
+      if (state.goalTurns.has(context.turn) && !state.prompts.has(context.turn)) {
+        if (args.action === 'begin' || args.taskId && args.taskId !== state.task?.id) throw new Error('Goal 自动回合只能续接当前任务。');
+        if (args.knowledgeBaseIds !== undefined) throw new Error('Goal 自动回合沿用已选检索范围。');
+        if (args.action === 'continue') return retrieve(runtime, { ...args, taskId: state.task.id });
+      }
       return args.action === 'finish' ? finish(runtime, args) : retrieve(runtime, args);
     }
     return name === 'knowledge_writeback' ? writeback(runtime, args) : proxyRead(runtime, name, args);
@@ -124,7 +129,7 @@ for await (const line of createInterface({ input: process.stdin, crlfDelay: Infi
   const { id, method, params } = message;
   if (method === 'initialize') {
     write({ id, result: { protocolVersion: versions.includes(params?.protocolVersion) ? params.protocolVersion : versions[0],
-      capabilities: { tools: {} }, serverInfo: { name: 'ptc-weknora', version: '0.1.1' } } });
+      capabilities: { tools: {} }, serverInfo: { name: 'ptc-weknora', version: '0.1.2' } } });
   } else if (method === 'tools/list') {
     write({ id, result: { tools: [...tools.values()] } });
   } else if (method === 'tools/call') {

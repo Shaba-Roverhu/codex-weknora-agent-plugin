@@ -1,5 +1,6 @@
-import { openSync, readSync, closeSync } from 'node:fs';
+import { openSync, readSync, closeSync, fstatSync } from 'node:fs';
 import { openJournal, projectState } from '../lib/journal.mjs';
+import { projectAt } from '../lib/retrieval.mjs';
 
 const readTools = new Set(['list_knowledge_bases', 'list_documents', 'search_knowledge', 'grep_chunks',
   'read_document', 'ask', 'wiki_index', 'wiki_search', 'wiki_read_page']);
@@ -37,6 +38,30 @@ function transcriptRole(path) {
     const info = first.payload || {};
     return { id: info.id, child: Boolean(info.parent_thread_id || info.source?.subagent || info.thread_source?.subagent) };
   } catch { return {}; }
+  finally { if (fd !== undefined) closeSync(fd); }
+}
+
+function isCurrentGoalTurn(path, turn) {
+  let fd;
+  try {
+    fd = openSync(path, 'r');
+    const size = fstatSync(fd).size;
+    const tail = Buffer.alloc(Math.min(size, 524288));
+    const offset = size - tail.length;
+    const lines = tail.subarray(0, readSync(fd, tail, 0, tail.length, offset)).toString().split('\n');
+    if (offset) lines.shift();
+    for (const line of lines.reverse()) {
+      if (!/"type"\s*:\s*"(?:task_started|task_complete|turn_aborted)"/.test(line)) continue;
+      let row;
+      try { row = JSON.parse(line); } catch { continue; }
+      const event = row.payload;
+      if (row.type !== 'event_msg' || !['task_started', 'task_complete', 'turn_aborted'].includes(event?.type)) continue;
+      const source = event.turn_attribution;
+      return event.type === 'task_started' && event.turn_id === turn && source?.turn_id === turn &&
+        source.turn_trigger === 'goal' && source.initiating_agent_path === null;
+    }
+    return false;
+  } catch { return false; }
   finally { if (fd !== undefined) closeSync(fd); }
 }
 
@@ -92,7 +117,13 @@ try {
     const state = projectState(journal.events(session));
     const child = Boolean(role.child || input.agent_id || input.agent_type || state.childTurns.has(turn));
     const identityMatches = !role.id || role.id === session;
-    const main = !child && identityMatches && state.latestPromptTurn === turn;
+    let main = !child && identityMatches && state.latestMainTurn === turn;
+    if (!main && !child && role.id === session && state.task && !state.mainTurns.has(turn) &&
+        ['PreModelRequest', 'PreToolUse'].includes(event) && isCurrentGoalTurn(transcript, turn) &&
+        projectAt(input.cwd).root === state.task.project.root) {
+      journal.add({ session, turn }, 'goal_turn', { taskId: state.task.id, transcript });
+      main = true;
+    }
     const context = { session, turn, cwd: input.cwd, role: child ? 'child' : main ? 'main' : 'unknown', plan: input.permission_mode === 'plan' };
     if (event === 'UserPromptSubmit') {
       if (!child && identityMatches) journal.add(context, 'prompt', { approvals: approval(input.prompt), transcript });

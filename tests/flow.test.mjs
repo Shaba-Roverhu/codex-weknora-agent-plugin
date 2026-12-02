@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { appendFileSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { spawn, spawnSync } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { tmpdir } from 'node:os';
@@ -121,8 +121,11 @@ async function makeFixture(t) {
     return result.structuredContent || { error: result.content?.[0]?.text };
   }
   const prompt = (prompt = '实现当前任务', extra) => hook('UserPromptSubmit', { prompt }, extra);
+  function trace(event, file = mainTrace) {
+    appendFileSync(file, `${JSON.stringify(event)}\n`);
+  }
   prompt();
-  return { rpc, pre, tool, prompt, hook, documents, calls, control, childTrace, rotatedTrace,
+  return { rpc, pre, tool, prompt, hook, trace, documents, calls, control, childTrace, rotatedTrace,
     journalPath: join(dir, 'state', 'journal.sqlite'), restart() { proc.kill(); start(); } };
 }
 
@@ -530,6 +533,53 @@ test('同一会话续接时可以更换或缺失 rollout 路径，子智能体�
   assert.equal((await f.tool('knowledge_task', { action: 'continue' }, absent)).reused, true);
   assert.equal(f.pre('apply_patch', {}, absent).permissionDecision, undefined);
   assert.match((await f.tool('knowledge_task', { action: 'continue' }, rotated)).denied, /用户回合/);
+});
+
+test('Goal 自动回合可以续接原任务，检索和本回合授权门禁仍生效', async (t) => {
+  const f = await makeFixture(t);
+  f.prompt('允许写回知识库 health\n确认删除 protected-doc');
+  const initial = await f.tool('knowledge_task', { action: 'begin', topic: 'Goal 项目任务', knowledgeBaseIds: ['code'] });
+  await f.tool('knowledge_task', { action: 'finish', outcome: 'none', reason: '交付尚未全部完成' });
+  const auto = { turn_id: 'auto', transcript_path: f.rotatedTrace };
+  f.trace({ type: 'event_msg', payload: { type: 'task_started', turn_id: auto.turn_id,
+    turn_attribution: { turn_trigger: 'goal', turn_id: auto.turn_id, initiating_agent_path: null } } }, f.rotatedTrace);
+  f.hook('PreModelRequest', {}, auto);
+  assert.equal(f.pre('apply_patch', {}, auto).permissionDecision, 'deny');
+  assert.match((await f.tool('knowledge_task', { action: 'begin', topic: '另开任务' }, auto)).error, /当前任务/);
+  assert.match((await f.tool('knowledge_task', { action: 'continue', knowledgeBaseIds: ['health'] }, auto)).error, /检索范围/);
+  const resumed = await f.tool('knowledge_task', { action: 'continue' }, auto);
+  assert.equal(resumed.task.id, initial.task.id);
+  assert.deepEqual(resumed.task.requested, ['code']);
+  assert.equal(f.pre('update_goal', {}, auto).permissionDecision, undefined);
+  const deletion = await f.tool('knowledge_writeback', { action: 'delete', knowledgeBaseId: 'health', knowledgeId: 'protected-doc',
+    title: '受保护测试文档', reason: '用户指定测试删除', confirm: true }, auto);
+  assert.match(deletion.error, /本回合.*确认删除/);
+  assert.equal(f.hook('Stop', {}, auto).decision, 'block');
+  assert.equal((await f.tool('knowledge_task', { action: 'finish', outcome: 'none', reason: '验收完成' }, auto)).outcome, 'none');
+  f.prompt('人工补充要求', { turn_id: 'manual' });
+  f.hook('PreModelRequest', {}, auto);
+  assert.match((await f.tool('knowledge_task', { action: 'continue' }, auto)).denied, /登记/);
+});
+
+test('只有宿主记录的当前顶层 Goal 回合能自动登记', async (t) => {
+  const f = await makeFixture(t);
+  await f.tool('knowledge_task', { action: 'begin', topic: '既有任务' });
+  const auto = { turn_id: 'auto' };
+  const event = { type: 'task_started', turn_id: auto.turn_id,
+    turn_attribution: { turn_trigger: 'goal', turn_id: auto.turn_id, initiating_agent_path: null } };
+  f.trace({ type: 'response_item', payload: { type: 'message', role: 'user', content: [event] } });
+  f.hook('PreModelRequest', {}, auto);
+  assert.match((await f.tool('knowledge_task', { action: 'continue' }, auto)).denied, /登记/);
+  f.trace({ type: 'event_msg', payload: { ...event, turn_attribution: { ...event.turn_attribution, initiating_agent_path: '/worker' } } });
+  f.hook('PreModelRequest', {}, auto);
+  assert.match((await f.tool('knowledge_task', { action: 'continue' }, auto)).denied, /登记/);
+  f.trace({ type: 'event_msg', payload: event });
+  const other = { ...auto, cwd: tmpdir() };
+  f.hook('PreModelRequest', {}, other);
+  assert.match((await f.tool('knowledge_task', { action: 'continue' }, other)).denied, /登记/);
+  f.trace({ type: 'event_msg', payload: { type: 'task_complete', turn_id: auto.turn_id } });
+  f.hook('PreModelRequest', {}, auto);
+  assert.match((await f.tool('knowledge_task', { action: 'continue' }, auto)).denied, /登记/);
 });
 
 test('写回超时后进程重启，对账同一条，更新保留历史并拒绝并发覆盖', async (t) => {
