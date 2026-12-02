@@ -16,21 +16,21 @@ function tool(name, description, properties, required = [], readOnlyHint = true)
     annotations: { readOnlyHint, destructiveHint: !readOnlyHint, openWorldHint: true } });
 }
 
-tool('knowledge_task', 'PTC 流程。begin 识别项目、列库与检索，按 unread 调 read_document 读完原文。continue 复用本任务，或用 taskId 恢复待办。supplement 对新问题补查，exact=true 用 grep。finish 交付前结账，必须给 outcome 和 reason。', {
+tool('knowledge_task', 'PTC 流程。begin 默认检索连接可访问的全部知识库。begin 或 continue 可传 knowledgeBaseIds 限定任务范围。continue 可用 taskId 恢复任务，并重试上次失败的项目索引。supplement 默认沿用任务范围，也可单次指定范围，exact=true 用 grep。按 unread 读完原文。finish 必须给 outcome 和 reason。', {
   action: pick('begin', 'continue', 'supplement', 'finish'), topic: string, taskId: string, planOnly: bool,
   knowledgeBaseIds: strings, exact: bool, offline: bool, outcome: pick('complete', 'none', 'pending'), reason: string,
 }, ['action']);
-tool('knowledge_status', '查看当前会话任务、检索覆盖、原文待阅读 ID、已提交条目与待办。', {});
+tool('knowledge_status', '查看当前任务、待校验的新任务、检索覆盖、待重试索引、待读和当前不可访问的原文、写回状态。', {});
 tool('knowledge_writeback', '主智能体写回。prepare 传标题、候选正文、范围、证据、来源和局限，查重并生成 entryId。commit 传 entryId 提交或读回对账。delete 须用户确认指定 ID，再传目标库、ID、标题、理由与 confirm=true。', {
   action: pick('prepare', 'commit', 'delete'), kind: pick('project', 'index', 'general', 'professional'), title: string,
   content: string, scope: string, evidence: strings, sources: strings, limitations: string, knowledgeBaseId: string,
   existingId: string, correctionOf: string, entryId: string, knowledgeId: string, reason: string, confirm: bool,
 }, ['action'], false);
-tool('list_knowledge_bases', '列出允许检索的 WeKnora 知识库。', {});
+tool('list_knowledge_bases', '列出当前 WeKnora 连接可访问的全部知识库。', {});
 tool('list_documents', '按知识库、可选标题子串分页查找文档，返回可供 read_document 使用的 ID。', {
   knowledge_base_id: string, keyword: string, page: integer(1_000_000), page_size: integer(100),
 }, ['knowledge_base_id']);
-tool('search_knowledge', '按自然语言问题查找 WeKnora 线索，再用 read_document 核实。默认排除私密库。', {
+tool('search_knowledge', '按自然语言问题查找 WeKnora 线索，再用 read_document 核实。默认检索连接可访问的全部知识库。', {
   query: string, knowledge_base_ids: strings, knowledge_ids: strings, limit: integer(30), mode: pick('hybrid', 'semantic', 'keyword'),
 }, ['query']);
 tool('grep_chunks', '按精确型号、标识符、错误码或 POSIX 正则查 WeKnora。', { query: string, knowledge_base_ids: strings, limit: integer(30) }, ['query']);
@@ -70,7 +70,8 @@ function status(state, context) {
   const entries = [...state.entries.values()];
   const pending = entries.filter((entry) => !['verified', 'deleted'].includes(entry.status));
   return { task: state.task || null, ready: state.readyTurn === context.turn, retrieval: state.retrieval, coverage: state.coverage,
-    unread: state.unread, finish: state.finish || null, pending: pending.map((entry) => ({ ...publicEntry(entry), taskId: entry.taskId })),
+    unread: state.unread, inaccessibleDocuments: state.inaccessibleDocuments, indexFailures: state.indexFailures, pendingActivation: state.pendingActivation,
+    finish: state.finish || null, pending: pending.map((entry) => ({ ...publicEntry(entry), taskId: entry.taskId })),
     committed: entries.filter((entry) => ['verified', 'deleted'].includes(entry.status)).map(publicEntry) };
 }
 
@@ -123,7 +124,7 @@ for await (const line of createInterface({ input: process.stdin, crlfDelay: Infi
   const { id, method, params } = message;
   if (method === 'initialize') {
     write({ id, result: { protocolVersion: versions.includes(params?.protocolVersion) ? params.protocolVersion : versions[0],
-      capabilities: { tools: {} }, serverInfo: { name: 'ptc-weknora', version: '0.1.0' } } });
+      capabilities: { tools: {} }, serverInfo: { name: 'ptc-weknora', version: '0.1.1' } } });
   } else if (method === 'tools/list') {
     write({ id, result: { tools: [...tools.values()] } });
   } else if (method === 'tools/call') {

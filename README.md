@@ -15,6 +15,12 @@ codex plugin add ptc-weknora@weknora-local
 
 默认日志为 `$CODEX_HOME/ptc-weknora/journal.sqlite`，未配置 `CODEX_HOME` 时使用 `~/.codex`。可通过 `PTC_STATE_DIR` 指定存放目录。日志包含项目路径、查重和候选正文，应该存放在受控的本地磁盘。
 
+默认检索以 WeKnora 当前连接返回的目录为准，`list_knowledge_bases` 显示完整可访问范围。`begin` 或 `continue` 指定的 `knowledgeBaseIds` 经目录验证后作为任务范围，后续重试与补查沿用。`supplement` 可单独指定本次范围。目录故障时，普通 `continue` 会先重试待校验的新任务或限库请求。显式指定旧任务的 `taskId` 可继续旧任务，并保留待校验的新任务。
+
+单库项目索引失败时，语义搜索和其他索引结果仍可用。`knowledge_status.indexFailures` 显示待重试的索引。下次 `continue` 核对当前目录后重试仍可访问的库，并按 `unread` 列出仍需核验的原文。撤权后的命中保留在覆盖记录中，其 ID 列于 `inaccessibleDocuments`，恢复访问后续接会重新核对待读状态。整个任务范围不可访问时，`continue` 返回 `scope_required`。
+
+继续已有聊天时，门禁使用 Codex 记录的会话标识和当前用户回合。Codex 更换会话日志文件后，同一任务可以继续复用检索记录。
+
 ## 验证与边界
 
 运行 `node --test` 验证工作流和门禁。测试使用隔离日志和模拟远端，适合复现写回中断、冲突和删除确认。
