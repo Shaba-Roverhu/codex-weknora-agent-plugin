@@ -648,6 +648,41 @@ test('计划模式、删除同意与直连工具去除', async (t) => {
   assert.equal(f.calls.filter((c) => c.name === 'delete_document').length, 1);
 });
 
+test('明确实施指令可续接同一计划任务，普通继续和宿主计划模式保持只读', async (t) => {
+  const f = await makeFixture(t);
+  f.control.hit = true;
+  f.documents.set('plan-src', { id: 'plan-src', title: '实施依据', base: 'code', content: '已验证的计划依据。' });
+  const initial = await f.tool('knowledge_task', { action: 'begin', topic: '计划现有任务', planOnly: true, knowledgeBaseIds: ['code'] });
+  const ambiguous = { turn_id: 'turn2' };
+  f.prompt('继续', ambiguous);
+  assert.match((await f.tool('knowledge_task', { action: 'continue', planOnly: false }, ambiguous)).error, /明确/);
+  assert.equal((await f.tool('knowledge_task', { action: 'continue' }, ambiguous)).task.planOnly, true);
+  assert.equal(f.pre('apply_patch', {}, ambiguous).permissionDecision, 'deny');
+
+  const hostPlan = { turn_id: 'turn3', permission_mode: 'plan' };
+  f.prompt('按方案实施。', hostPlan);
+  assert.equal((await f.tool('knowledge_task', { action: 'continue' }, hostPlan)).task.planOnly, true);
+  assert.equal(f.pre('apply_patch', {}, hostPlan).permissionDecision, 'deny');
+
+  const negative = { turn_id: 'turn4' };
+  f.prompt('先不要开始实施。', negative);
+  assert.match((await f.tool('knowledge_task', { action: 'continue', planOnly: false }, negative)).error, /明确/);
+
+  const execution = { turn_id: 'turn5' };
+  f.prompt('按方案实施。', execution);
+  assert.equal(f.pre('apply_patch', {}, execution).permissionDecision, 'deny');
+  const result = await f.tool('knowledge_task', { action: 'continue' }, execution);
+  assert.equal(result.task.id, initial.task.id);
+  assert.deepEqual(result.task.requested, ['code']);
+  assert.equal(result.task.planOnly, false);
+  assert.deepEqual(result.unread, ['plan-src']);
+  assert.equal(f.pre('apply_patch', {}, execution).permissionDecision, 'deny');
+  await f.tool('read_document', { knowledge_id: 'plan-src', limit: 10 }, execution);
+  assert.equal(f.pre('apply_patch', {}, execution).permissionDecision, undefined);
+  f.restart();
+  assert.equal((await f.tool('knowledge_status', {}, execution)).task.planOnly, false);
+});
+
 test('旧只读授权无法写回，受保护库删除要求同一消息中的两个明确确认', async (t) => {
   const f = await makeFixture(t);
   const title = '受保护条目';

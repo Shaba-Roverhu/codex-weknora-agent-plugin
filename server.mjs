@@ -16,7 +16,7 @@ function tool(name, description, properties, required = [], readOnlyHint = true)
     annotations: { readOnlyHint, destructiveHint: !readOnlyHint, openWorldHint: true } });
 }
 
-tool('knowledge_task', 'PTC 流程。begin 默认检索连接可访问的全部知识库。begin 或 continue 可传 knowledgeBaseIds 限定任务范围。continue 可用 taskId 恢复任务，并重试上次失败的项目索引。supplement 默认沿用任务范围，也可单次指定范围，exact=true 用 grep。按 unread 读完原文。finish 必须给 outcome 和 reason。', {
+tool('knowledge_task', 'PTC 流程。begin 默认检索全部可访问库。用户只要规划或只读审阅时才指定 planOnly；用户要求的报告、改动或验证属于执行。continue 恢复任务并重试失败索引；已有明确实施授权且退出宿主计划模式时，可续接同一计划进入执行。begin 或 continue 可限定知识库。supplement 默认沿用任务范围，exact=true 用 grep。按 unread 读原文。finish 传 outcome 和 reason。', {
   action: pick('begin', 'continue', 'supplement', 'finish'), topic: string, taskId: string, planOnly: bool,
   knowledgeBaseIds: strings, exact: bool, offline: bool, outcome: pick('complete', 'none', 'pending'), reason: string,
 }, ['action']);
@@ -129,7 +129,7 @@ for await (const line of createInterface({ input: process.stdin, crlfDelay: Infi
   const { id, method, params } = message;
   if (method === 'initialize') {
     write({ id, result: { protocolVersion: versions.includes(params?.protocolVersion) ? params.protocolVersion : versions[0],
-      capabilities: { tools: {} }, serverInfo: { name: 'ptc-weknora', version: '0.1.2' } } });
+      capabilities: { tools: {} }, serverInfo: { name: 'ptc-weknora', version: '0.1.3' } } });
   } else if (method === 'tools/list') {
     write({ id, result: { tools: [...tools.values()] } });
   } else if (method === 'tools/call') {

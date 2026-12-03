@@ -19,6 +19,7 @@ function approval(prompt) {
   const text = String(prompt || '').trim();
   const work = text.match(/(?:^|[。！？!?\n])\s*(批准实施|同意离线继续)[。！!]?$/u);
   if (work) return [work[1]];
+  if (/^(?:请\s*)?(?:开始实施|开始执行|按(?:这个|当前)?方案(?:实施|执行)|执行(?:这个|当前)方案)[。！!]?$/u.test(text)) return ['批准实施'];
   const matches = text.split(/\r?\n/u).map((line) => line.trim()).filter(Boolean)
     .map((line) => line.match(/^(确认删除|允许写回知识库) ([a-zA-Z0-9_-]{1,128})[。！!]?$/u));
   return matches.every(Boolean) ? [...new Set(matches.map((match) => `${match[1]} ${match[2]}`))] : [];
