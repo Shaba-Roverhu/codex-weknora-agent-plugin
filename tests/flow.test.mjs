@@ -139,10 +139,12 @@ test('门禁要等检索及全部原文分页完成，新消息用 continue，�
   assert.equal(task.retrieval, 'reading');
   assert.deepEqual(task.unread, ['d1']);
   assert.equal(f.pre('apply_patch').permissionDecision, 'deny');
+  assert.equal(f.pre('spawn_agent').permissionDecision, 'deny');
   assert.equal((await f.tool('read_document', { knowledge_id: 'd1', limit: 1 })).next_offset, 1);
   assert.equal(f.pre('apply_patch').permissionDecision, 'deny');
   await f.tool('read_document', { knowledge_id: 'd1', offset: 1, limit: 1 });
   assert.equal(f.pre('apply_patch').permissionDecision, undefined);
+  assert.equal(f.pre('spawn_agent').permissionDecision, undefined);
   assert.equal(f.hook('Stop', {}).decision, 'block');
   assert.equal((await f.tool('knowledge_task', { action: 'finish', outcome: 'none', reason: '无新增知识' })).outcome, 'none');
   const extra = { turn_id: 'turn2' };
@@ -634,6 +636,7 @@ test('计划模式、删除同意与直连工具去除', async (t) => {
   const plan = await f.tool('knowledge_task', { action: 'begin', topic: '规划', planOnly: true });
   assert.equal(plan.task.planOnly, true);
   assert.equal(f.pre('Bash', { command: 'touch disallowed' }).permissionDecision, 'deny');
+  assert.equal(f.pre('spawn_agent').permissionDecision, 'deny');
   assert.match((await f.tool('knowledge_writeback', candidate('计划'))).denied, /计划/);
   assert.match((await f.tool('knowledge_task', { action: 'begin', topic: '实施', planOnly: false })).error, /批准实施/);
   const execution = { turn_id: 'turn2' };

@@ -7,7 +7,7 @@ const readTools = new Set(['list_knowledge_bases', 'list_documents', 'search_kno
 const flowTools = new Set(['knowledge_task', 'knowledge_status', 'knowledge_writeback', ...readTools]);
 const rawWrites = /(?:^|__)(?:add_document|update_document|delete_document)$/;
 const rawWeKnora = /^mcp__[^\s]*we[_-]?knora[^\s]*__/i;
-const policy = 'PTC 知识增强已启用。按 ptc-knowledge SKILL.md 走流程。新任务先 knowledge_task(begin)，同任务新消息先 continue，执行遇到新问题先 supplement。仅引用已读原文，验证后由主智能体 prepare、commit，交付前 finish。';
+const policy = 'PTC 知识增强已启用。加载并遵循 ptc-knowledge 技能。新任务先 knowledge_task(begin)，同任务新消息先 continue，执行遇到新问题先 supplement。执行模式完成本回合检索和原文核验后，主动委派适合并行的子任务。仅引用已读原文，验证后由主智能体 prepare、commit，交付前 finish。';
 
 function output(value) { process.stdout.write(JSON.stringify(value)); }
 
